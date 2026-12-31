@@ -141,12 +141,12 @@
 
     <h2>地圖圖層</h2>
     <div class="layers">
-      <label><input type="checkbox" id="layer-nonsmoke" checked><span class="swatch sw-red"></span>禁菸區（示意）</label>
+      <label><input type="checkbox" id="layer-nonsmoke" checked><span class="swatch sw-red"></span>禁菸區（院區／校園範圍）</label>
       <label><input type="checkbox" id="layer-advocacy" checked><span class="swatch sw-amber"></span>人行道倡議區</label>
       <label><input type="checkbox" id="layer-smoke" checked><span class="swatch sw-green"></span>指定吸菸區</label>
       <label><input type="checkbox" id="layer-route" checked><span class="swatch sw-route"></span>步行路線（示意）</label>
     </div>
-    <p class="meta">紅色＝醫院／校園禁菸示意範圍；黃色虛線＝周邊人行道倡議區（請勿在此吸菸、避免影響行人，非法定禁菸邊界）。實際範圍以現場標示與主管機關公告為準。</p>
+    <p class="meta">紅色＝依 OpenStreetMap 院區／校園邊界繪製的禁菸範圍（菸害防制法第 18 條，非地籍邊界）；黃色虛線＝周邊人行道倡議區（請勿在此吸菸、避免影響行人，非法定禁菸邊界）。實際範圍以現場標示與主管機關公告為準。</p>
   </section>
 
   <section class="card recommend tmu-only" aria-labelledby="rec-h">
@@ -282,15 +282,21 @@ var ROUTES = {
   }
 };
 
-/* 禁菸示意範圍（近似多邊形，非法定邊界） */
+/* 禁菸範圍：依 OpenStreetMap 院區／校園邊界多邊形（relation 14486735 附設醫院、6724277 臺北醫學大學，2026-12-31 取得），非法定地籍邊界 */
 var NONSMOKE_ZONES = [
-  { name: "北醫附醫院區（禁菸示意範圍）",
-    path: [[25.02730,121.56290],[25.02730,121.56460],[25.02590,121.56460],[25.02590,121.56290]] },
-  { name: "北醫校園（禁菸示意範圍）",
-    path: [[25.02700,121.56090],[25.02700,121.56280],[25.02550,121.56280],[25.02550,121.56090]] }
+  { name: "北醫附醫院區（全面禁菸）",
+    paths: [
+      [[25.026872,121.562269],[25.027029,121.562466],[25.02758,121.563163],[25.026785,121.563857],[25.025638,121.562544],[25.025749,121.562437],[25.025974,121.562727],[25.026021,121.562699],[25.026111,121.562618],[25.02626,121.562478],[25.026297,121.562444],[25.02647,121.562668]],
+      [[25.025589,121.562598],[25.025547,121.562595],[25.02523,121.562893],[25.025488,121.563235],[25.025858,121.562898]]
+    ] },
+  { name: "北醫校園（全面禁菸）",
+    paths: [
+      [[25.025123,121.560032],[25.026872,121.562269],[25.02647,121.562668],[25.026297,121.562444],[25.02626,121.562478],[25.026111,121.562618],[25.026021,121.562699],[25.025974,121.562727],[25.025749,121.562437],[25.025638,121.562544],[25.025545,121.562444],[25.025325,121.562657],[25.025172,121.562805],[25.024327,121.561735],[25.024352,121.561579],[25.024025,121.561204],[25.023869,121.561339],[25.023749,121.561409],[25.023662,121.561228],[25.024724,121.560357]],
+      [[25.023454,121.560748],[25.023674,121.561138],[25.024249,121.560643],[25.023966,121.560463]]
+    ] }
 ];
 /* 人行道倡議區（計畫倡議，非法定禁菸邊界） */
-var ADVOCACY_ZONE = [[25.02760,121.56260],[25.02760,121.56500],[25.02560,121.56500],[25.02560,121.56260]];
+var ADVOCACY_ZONE = [[25.02775,121.56210],[25.02775,121.56405],[25.02680,121.56410],[25.02545,121.56345],[25.02505,121.56275],[25.02545,121.56220]];
 
 /* ===== 地圖 ===== */
 var map = L.map("map", { scrollWheelZoom: true }).setView([25.02670, 121.56420], 16);
@@ -305,9 +311,11 @@ var layerSmoke = L.layerGroup().addTo(map);
 var layerRoute = L.layerGroup().addTo(map);
 
 NONSMOKE_ZONES.forEach(function (z) {
-  L.polygon(z.path, { color: "#dc2626", weight: 2, fillColor: "#dc2626", fillOpacity: 0.22 })
-    .bindPopup("<strong>" + z.name + "</strong><br>醫院與校園全面禁菸。範圍為示意，實際以現場標示為準。")
-    .addTo(layerNonsmoke);
+  z.paths.forEach(function (path) {
+    L.polygon(path, { color: "#dc2626", weight: 2, fillColor: "#dc2626", fillOpacity: 0.22 })
+      .bindPopup("<strong>" + z.name + "</strong><br>依《菸害防制法》第 18 條，醫療機構與各級學校所在場所全面禁止吸菸。邊界依 OpenStreetMap 院區／校園範圍繪製，非地籍邊界，實際以現場標示為準。")
+      .addTo(layerNonsmoke);
+  });
 });
 L.polygon(ADVOCACY_ZONE, { color: "#b45309", weight: 2, dashArray: "8 6", fillColor: "#f59e0b", fillOpacity: 0.10 })
   .bindPopup("<strong>醫院周邊人行道倡議區</strong><br>請勿在此吸菸，避免影響病人、家屬與行人。此為計畫倡議範圍，非法定禁菸邊界。")
