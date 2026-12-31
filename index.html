@@ -10,6 +10,8 @@
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#14532d">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
 <style>
   :root{
     --green:#15803d; --green-dark:#14532d; --green-bg:#dcfce7;
@@ -98,18 +100,40 @@
   .pin-start{background:var(--blue);}
   .pin-me{background:#7c3aed;}
   .leaflet-popup-content{font-size:15px; line-height:1.5; font-family:inherit;}
+  /* 模式切換 */
+  .mode-tabs{display:flex; gap:8px; margin-top:12px;}
+  .mode-tab{
+    flex:1; appearance:none; border:2px solid rgba(255,255,255,.55); background:transparent;
+    color:#fff; border-radius:12px; padding:12px 8px; font-size:1.05rem; font-weight:700;
+    font-family:inherit; cursor:pointer; min-height:52px;
+  }
+  .mode-tab[aria-selected="true"]{background:#fff; color:var(--green-dark); border-color:#fff;}
+  .hidden{display:none !important;}
+  .city-chips .chip{padding:8px 12px; min-height:44px; font-size:.98rem;}
+  #tw-msg{margin:8px 2px 0; font-size:.95rem; color:var(--muted); min-height:1.4em;}
+  .sw-nonsmoke-place{background:var(--red); border-radius:50%;}
+  .marker-cluster-small{background-color:rgba(34,197,94,.35);}
+  .marker-cluster-small div{background-color:rgba(21,128,61,.85); color:#fff; font-weight:800;}
+  .marker-cluster-medium{background-color:rgba(34,197,94,.45);}
+  .marker-cluster-medium div{background-color:rgba(20,83,45,.9); color:#fff; font-weight:800;}
+  .marker-cluster-large{background-color:rgba(34,197,94,.55);}
+  .marker-cluster-large div{background-color:rgba(20,83,45,.95); color:#fff; font-weight:800;}
 </style>
 </head>
 <body>
 <header>
-  <h1>北醫附醫周邊吸菸地圖</h1>
-  <p>醫院與校園全面禁菸。想抽菸，請到鄰近的合法指定吸菸區——選起點，馬上看最近一處怎麼走。</p>
+  <h1 id="page-title">北醫附醫周邊吸菸地圖</h1>
+  <p id="page-subtitle">醫院與校園全面禁菸。想抽菸，請到鄰近的合法指定吸菸區——選起點，馬上看最近一處怎麼走。</p>
+  <div class="mode-tabs" role="tablist" aria-label="地圖模式">
+    <button class="mode-tab" id="tab-tmu" role="tab" aria-selected="true" type="button">北醫附醫（計畫）</button>
+    <button class="mode-tab" id="tab-tw" role="tab" aria-selected="false" type="button">全台探索</button>
+  </div>
 </header>
 
 <main>
   <div id="map" role="application" aria-label="北醫附醫周邊禁菸區與指定吸菸區地圖"></div>
 
-  <section class="panel" aria-labelledby="start-h">
+  <section class="panel tmu-only" aria-labelledby="start-h">
     <h2 id="start-h">1. 你現在在哪裡？</h2>
     <div class="chips" id="start-chips" role="group" aria-label="選擇起點"></div>
     <button class="btn btn-locate" id="locate-btn" type="button">用我的位置找最近吸菸區</button>
@@ -125,7 +149,7 @@
     <p class="meta">紅色＝醫院／校園禁菸示意範圍；黃色虛線＝周邊人行道倡議區（請勿在此吸菸、避免影響行人，非法定禁菸邊界）。實際範圍以現場標示與主管機關公告為準。</p>
   </section>
 
-  <section class="card recommend" aria-labelledby="rec-h">
+  <section class="card recommend tmu-only" aria-labelledby="rec-h">
     <h2 id="rec-h">2. 推薦你去這裡</h2>
     <p style="margin:4px 0;"><span class="big" id="rec-name"></span><span class="badge badge-green">24 小時開放</span></p>
     <p class="meta" id="rec-meta"></p>
@@ -135,9 +159,34 @@
     <p class="meta" style="margin-top:8px;">地圖上的藍線為示意路線；實際步行路線請以導航為準。距離與時間為估計，依起點不同會有差異。</p>
   </section>
 
-  <div class="smoke-cards" id="smoke-cards" aria-label="指定吸菸區列表"></div>
+  <div class="smoke-cards tmu-only" id="smoke-cards" aria-label="指定吸菸區列表"></div>
 
-  <section class="card info" aria-labelledby="why-h">
+  <section id="taiwan-panel" class="hidden" aria-labelledby="tw-h">
+    <div class="panel">
+      <h2 id="tw-h">全台探索：指定吸菸區與確定禁菸場所</h2>
+      <p class="meta" id="tw-coverage">指定吸菸區：目前完整收錄臺北市官方資料，另有 OpenStreetMap 社群標記零星補充（未經官方驗證），其他縣市陸續補充中，以現場標示為準。台灣沒有全國統一的指定吸菸區開放資料，本站不宣稱已收錄全台所有吸菸區。</p>
+      <h2>快速跳到縣市</h2>
+      <div class="chips city-chips" id="city-chips" role="group" aria-label="縣市快速跳轉"></div>
+      <button class="btn btn-locate" id="tw-locate-btn" type="button">用我的位置找最近收錄吸菸區</button>
+      <p id="tw-msg" aria-live="polite"></p>
+      <div id="tw-nearest"></div>
+      <h2>地圖圖層</h2>
+      <div class="layers">
+        <label><input type="checkbox" id="layer-tw-smoke" checked><span class="swatch sw-green"></span>指定吸菸區（已收錄）</label>
+        <label><input type="checkbox" id="layer-tw-nonsmoke" checked><span class="swatch sw-nonsmoke-place"></span>禁菸場所（醫院／學校）</label>
+      </div>
+      <p class="meta">綠色＝已收錄的指定吸菸區（點標記看地址、開放時間與來源）；紅色＝醫院、學校、大學、幼兒園等依<a href="https://law.moj.gov.tw/LawClass/LawParaDeatil.aspx?pcode=L0070021&bp=5" target="_blank" rel="noopener">《菸害防制法》第 18 條</a>全面禁止吸菸的場所，依目前地圖範圍即時查詢 OpenStreetMap，放大到街道層級（zoom ≥ 12）才會顯示。禁菸範圍是場所本身（含其室外場所），不自動涵蓋場所外周邊人行道／馬路（除非地方政府另行公告）；地圖標記為位置示意、非法律邊界，場所分類可能誤標或缺漏，實際以現場標示為準。</p>
+    </div>
+    <section class="card info" aria-labelledby="tw-src-h">
+      <h2 id="tw-src-h">資料覆蓋範圍</h2>
+      <div id="tw-sources"><p class="meta">載入收錄資料中…</p></div>
+      <p>未收錄地區不代表沒有指定吸菸區，也不代表可以隨意吸菸：醫院、學校、大學、幼兒園等場所依<a href="https://law.moj.gov.tw/LawClass/LawParaDeatil.aspx?pcode=L0070021&bp=5" target="_blank" rel="noopener">《菸害防制法》第 18 條</a>全面禁止吸菸（範圍為場所本身，不自動涵蓋周邊人行道／馬路），其他場所請依現場標示與各縣市公告。</p>
+      <p><strong>菸蒂請丟進垃圾桶</strong>，不要丟在地上或水溝。</p>
+      <p class="quitline">想戒菸？免費戒菸專線 0800-636-363</p>
+    </section>
+  </section>
+
+  <section class="card info tmu-only" aria-labelledby="why-h">
     <h2 id="why-h">為什麼請到指定吸菸區？</h2>
     <p>醫院周邊有病人、家屬與來往行人，包含吊著點滴的病人。在出入口與人行道吸菸，會讓經過的人吸到二手菸，也常留下菸蒂。走到指定吸菸區，對他人的影響最少。</p>
     <p><strong>菸蒂請丟進垃圾桶</strong>，不要丟在地上或水溝。</p>
@@ -156,6 +205,7 @@
 </main>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 <script>
 "use strict";
 
@@ -462,6 +512,265 @@ bindLayer("layer-nonsmoke", layerNonsmoke);
 bindLayer("layer-advocacy", layerAdvocacy);
 bindLayer("layer-smoke", layerSmoke);
 bindLayer("layer-route", layerRoute);
+
+/* ===== 全台探索模式 ===== */
+var TW_CITIES = [
+  { name: "臺北市", lat: 25.0330, lng: 121.5654 }, { name: "新北市", lat: 25.0160, lng: 121.4620 },
+  { name: "桃園市", lat: 24.9930, lng: 121.3010 }, { name: "臺中市", lat: 24.1370, lng: 120.6870 },
+  { name: "臺南市", lat: 22.9990, lng: 120.2270 }, { name: "高雄市", lat: 22.6270, lng: 120.3010 },
+  { name: "基隆市", lat: 25.1280, lng: 121.7420 }, { name: "新竹市", lat: 24.8040, lng: 120.9710 },
+  { name: "嘉義市", lat: 23.4800, lng: 120.4490 }, { name: "彰化縣", lat: 24.0780, lng: 120.5380 },
+  { name: "南投縣", lat: 23.9610, lng: 120.9710 }, { name: "雲林縣", lat: 23.7090, lng: 120.4310 },
+  { name: "屏東縣", lat: 22.6730, lng: 120.4870 }, { name: "苗栗縣", lat: 24.5600, lng: 120.8210 },
+  { name: "宜蘭縣", lat: 24.7020, lng: 121.7380 }, { name: "花蓮縣", lat: 23.9910, lng: 121.6010 },
+  { name: "臺東縣", lat: 22.7580, lng: 121.1440 }, { name: "澎湖縣", lat: 23.5710, lng: 119.5790 }
+];
+var twAreas = null;          /* 收錄的指定吸菸區（data/smoking-areas.json） */
+var twLoading = false;
+var layerTwSmoke = (typeof L.markerClusterGroup === "function")
+  ? L.markerClusterGroup({ maxClusterRadius: 55, disableClusteringAtZoom: 16 })
+  : L.layerGroup();
+var layerTwNonsmoke = L.layerGroup();
+var twMeMarker = null;
+var currentMode = "tmu";
+
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+}
+function fmtDist(m) {
+  return m >= 1000 ? "約 " + (m / 1000).toFixed(m >= 10000 ? 0 : 1) + " 公里"
+                   : "約 " + Math.round(m) + " 公尺";
+}
+function twMsg(t) { document.getElementById("tw-msg").textContent = t; }
+
+function loadTwAreas() {
+  if (twAreas || twLoading) return;
+  twLoading = true;
+  twMsg("載入已收錄的指定吸菸區資料中…");
+  fetch("data/smoking-areas.json")
+    .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(function (data) {
+      twAreas = data.areas || [];
+      twAreas.forEach(function (a) {
+        var nav = "https://www.google.com/maps/dir/?api=1&destination=" +
+          a.lat + "," + a.lng + "&travelmode=walking";
+        L.circleMarker([a.lat, a.lng], {
+          radius: 8, color: "#ffffff", weight: 2, fillColor: "#15803d", fillOpacity: 0.95
+        }).bindPopup(
+          "<strong>✓ 指定吸菸區：" + esc(a.name) + "</strong><br>" +
+          (a.address ? esc(a.address) + "<br>" : "") +
+          (a.relative ? "位置：" + esc(a.relative) + "<br>" : "") +
+          (a.type ? esc(a.type) : "") + (a.hours ? "・" + esc(a.hours) : "") + "<br>" +
+          "來源：" + (a.sourceUrl
+            ? '<a href="' + esc(a.sourceUrl) + '" target="_blank" rel="noopener">' + esc(a.source) + "</a>"
+            : esc(a.source)) + "<br>" +
+          '<a href="' + nav + '" target="_blank" rel="noopener">開啟 Google 地圖步行導航</a>'
+        ).addTo(layerTwSmoke);
+      });
+      renderTwSources(data);
+      twMsg("已載入 " + twAreas.length + " 處收錄的指定吸菸區。放大地圖或點縣市按鈕查看。");
+    })
+    .catch(function () {
+      twLoading = false;
+      twMsg("吸菸區資料載入失敗，請重新整理；若是直接開啟本機檔案，請改用網站網址開啟。");
+      document.getElementById("tw-sources").innerHTML =
+        '<p class="meta">資料載入失敗，覆蓋範圍說明暫時無法顯示。</p>';
+    });
+}
+function renderTwSources(data) {
+  var byCity = {};
+  (data.areas || []).forEach(function (a) {
+    var k = a.city || "OpenStreetMap 社群標記（各縣市零星，未經官方驗證）";
+    byCity[k] = (byCity[k] || 0) + 1;
+  });
+  var html = "<p>目前共收錄 <strong>" + (data.areas || []).length + " 處</strong>指定吸菸區：</p><ul>";
+  Object.keys(byCity).forEach(function (c) {
+    html += "<li>" + esc(c) + "：" + byCity[c] + " 處</li>";
+  });
+  html += "</ul>";
+  if (data.sources && data.sources.length) {
+    html += "<p>來源：</p><ul>";
+    data.sources.forEach(function (s) {
+      html += "<li>" + (s.url
+        ? '<a href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.name) + "</a>"
+        : esc(s.name)) + (s.note ? "（" + esc(s.note) + "）" : "") + "</li>";
+    });
+    html += "</ul>";
+  }
+  if (data.coverageNote) html += "<p>" + esc(data.coverageNote) + "</p>";
+  document.getElementById("tw-sources").innerHTML = html;
+}
+
+/* 禁菸場所：Overpass 依視野即時查詢（醫院/學校/大學/幼兒園/學院） */
+var NONSMOKE_TYPES = {
+  hospital: "醫院（醫療機構）", school: "學校", university: "大學",
+  kindergarten: "幼兒園", college: "學院"
+};
+var overpassTimer = null, overpassSeq = 0;
+function scheduleNonsmokeQuery() {
+  if (currentMode !== "tw") return;
+  clearTimeout(overpassTimer);
+  overpassTimer = setTimeout(queryNonsmokePlaces, 800);
+}
+function queryNonsmokePlaces() {
+  if (currentMode !== "tw") return;
+  if (!document.getElementById("layer-tw-nonsmoke").checked) return;
+  if (map.getZoom() < 12) {
+    layerTwNonsmoke.clearLayers();
+    twMsg("禁菸場所（醫院／學校）請放大地圖到街道層級後顯示，避免一次查詢全台。");
+    return;
+  }
+  var b = map.getBounds();
+  var bbox = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()]
+    .map(function (v) { return v.toFixed(5); }).join(",");
+  var q = "[out:json][timeout:25];(" +
+    'node["amenity"~"^(hospital|school|university|kindergarten|college)$"](' + bbox + ");" +
+    'way["amenity"~"^(hospital|school|university|kindergarten|college)$"](' + bbox + ");" +
+    ");out center 300;";
+  var seq = ++overpassSeq;
+  twMsg("查詢此範圍的醫院／學校等禁菸場所中…");
+  var endpoints = ["https://overpass-api.de/api/interpreter",
+                   "https://overpass.kumi.systems/api/interpreter"];
+  (function tryFetch(i) {
+    var ctrl = ("AbortController" in window) ? new AbortController() : null;
+    var killer = ctrl ? setTimeout(function () { ctrl.abort(); }, 30000) : null;
+    fetch(endpoints[i], {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: "data=" + encodeURIComponent(q),
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (r) {
+      if (killer) clearTimeout(killer);
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }).then(function (data) {
+      if (seq !== overpassSeq || currentMode !== "tw") return;
+      layerTwNonsmoke.clearLayers();
+      var els = data.elements || [];
+      els.forEach(function (el) {
+        var lat = el.lat != null ? el.lat : (el.center && el.center.lat);
+        var lng = el.lon != null ? el.lon : (el.center && el.center.lon);
+        if (lat == null || lng == null) return;
+        var t = (el.tags && el.tags.amenity) || "";
+        var name = (el.tags && (el.tags["name:zh"] || el.tags.name)) || "（未命名場所）";
+        L.circleMarker([lat, lng], {
+          radius: 8, color: "#ffffff", weight: 2, fillColor: "#dc2626", fillOpacity: 0.9
+        }).bindPopup(
+          "<strong>🚭 " + esc(name) + "</strong><br>" +
+          esc(NONSMOKE_TYPES[t] || "禁菸場所") + '依<a href="https://law.moj.gov.tw/LawClass/LawParaDeatil.aspx?pcode=L0070021&bp=5" target="_blank" rel="noopener">《菸害防制法》第 18 條</a>全面禁止吸菸。<br>' +
+          '<span style="color:#6b7280">禁菸範圍為場所本身（含室外場所），不自動涵蓋場所外周邊人行道／馬路（除非地方政府另行公告）；標記為位置示意、非法律邊界。場所分類來自 OpenStreetMap，可能誤標或缺漏，以現場標示為準。</span>'
+        ).addTo(layerTwNonsmoke);
+      });
+      twMsg(els.length >= 300
+        ? "此範圍禁菸場所很多，僅顯示前 300 處，請再放大地圖查看。"
+        : "此範圍顯示 " + els.length + " 處醫院／學校等禁菸場所（OpenStreetMap 資料）。");
+    }).catch(function () {
+      if (killer) clearTimeout(killer);
+      if (seq !== overpassSeq || currentMode !== "tw") return;
+      if (i + 1 < endpoints.length) { tryFetch(i + 1); return; }
+      twMsg("禁菸場所查詢暫時失敗（查詢服務忙碌），移動或縮放地圖會自動重試。吸菸區標記不受影響。");
+    });
+  })(0);
+}
+map.on("moveend", scheduleNonsmokeQuery);
+
+/* 縣市跳轉 */
+var cityBox = document.getElementById("city-chips");
+TW_CITIES.forEach(function (c) {
+  var b = document.createElement("button");
+  b.type = "button"; b.className = "chip"; b.textContent = c.name;
+  b.addEventListener("click", function () { map.setView([c.lat, c.lng], 13); });
+  cityBox.appendChild(b);
+});
+
+/* 全台定位找最近收錄吸菸區 */
+document.getElementById("tw-locate-btn").addEventListener("click", function () {
+  var box = document.getElementById("tw-nearest");
+  if (!("geolocation" in navigator)) { twMsg("這個瀏覽器不支援定位，請改點縣市按鈕。"); return; }
+  if (!twAreas) { twMsg("吸菸區資料還在載入，請稍候再試。"); loadTwAreas(); return; }
+  twMsg("定位中…");
+  navigator.geolocation.getCurrentPosition(function (pos) {
+    var lat = pos.coords.latitude, lng = pos.coords.longitude;
+    var best = null, bestD = Infinity;
+    twAreas.forEach(function (a) {
+      var d = haversine(lat, lng, a.lat, a.lng);
+      if (d < bestD) { bestD = d; best = a; }
+    });
+    if (twMeMarker) layerTwSmoke.removeLayer(twMeMarker);
+    twMeMarker = L.marker([lat, lng], { icon: pinIcon("pin-me", "● 我的位置") }).addTo(layerTwSmoke);
+    var nav = "https://www.google.com/maps/dir/?api=1&origin=" + lat + "," + lng +
+      "&destination=" + best.lat + "," + best.lng + "&travelmode=walking";
+    var far = bestD > 5000;
+    box.innerHTML =
+      '<section class="card recommend" style="margin:12px 0 0;">' +
+      "<h3>最近的收錄吸菸區：" + esc(best.name) + "</h3>" +
+      '<p class="meta">' + esc(best.city || "") + esc(best.district || "") +
+      (best.address ? "・" + esc(best.address) : "") +
+      (best.hours ? "・" + esc(best.hours) : "") + "</p>" +
+      "<p><strong>直線距離" + fmtDist(bestD) + "</strong></p>" +
+      (far ? '<p class="meta">距離較遠，你所在的地區可能尚無收錄資料（目前完整收錄臺北市官方資料）。附近若有指定吸菸區，請依現場標示；醫院、學校等場所依《菸害防制法》第 18 條全面禁止吸菸。</p>' : "") +
+      '<a class="btn btn-nav" href="' + nav + '" target="_blank" rel="noopener">開啟 Google 地圖步行導航</a>' +
+      "</section>";
+    twMsg(far ? "最近收錄吸菸區距離較遠，請看下方說明。" : "已找到最近的收錄吸菸區。");
+    map.fitBounds(L.latLngBounds([[lat, lng], [best.lat, best.lng]]).pad(0.25));
+  }, function () {
+    twMsg("無法取得你的位置（可能未允許定位）。沒關係，請改點縣市按鈕查看。");
+  }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+});
+
+/* 全台圖層開關 */
+document.getElementById("layer-tw-smoke").addEventListener("change", function (e) {
+  if (e.target.checked) layerTwSmoke.addTo(map); else map.removeLayer(layerTwSmoke);
+});
+document.getElementById("layer-tw-nonsmoke").addEventListener("change", function (e) {
+  if (e.target.checked) { layerTwNonsmoke.addTo(map); scheduleNonsmokeQuery(); }
+  else map.removeLayer(layerTwNonsmoke);
+});
+
+/* 模式切換（圖層群組分開管理，互不污染） */
+var TMU_LAYERS = [
+  { layer: layerNonsmoke, id: "layer-nonsmoke" },
+  { layer: layerAdvocacy, id: "layer-advocacy" },
+  { layer: layerSmoke, id: "layer-smoke" },
+  { layer: layerRoute, id: "layer-route" }
+];
+function setMode(mode) {
+  if (mode === currentMode) return;
+  currentMode = mode;
+  var isTw = mode === "tw";
+  document.getElementById("tab-tmu").setAttribute("aria-selected", isTw ? "false" : "true");
+  document.getElementById("tab-tw").setAttribute("aria-selected", isTw ? "true" : "false");
+  document.querySelectorAll(".tmu-only").forEach(function (el) {
+    el.classList.toggle("hidden", isTw);
+  });
+  document.getElementById("taiwan-panel").classList.toggle("hidden", !isTw);
+  document.getElementById("page-title").textContent =
+    isTw ? "全台吸菸地圖（探索）" : "北醫附醫周邊吸菸地圖";
+  document.getElementById("page-subtitle").textContent = isTw
+    ? "綠色是已收錄的指定吸菸區，紅色是醫院、學校等確定禁菸場所。目前完整收錄臺北市官方資料，其他縣市陸續補充中。"
+    : "醫院與校園全面禁菸。想抽菸，請到鄰近的合法指定吸菸區——選起點，馬上看最近一處怎麼走。";
+  if (isTw) {
+    TMU_LAYERS.forEach(function (x) { map.removeLayer(x.layer); });
+    if (document.getElementById("layer-tw-smoke").checked) layerTwSmoke.addTo(map);
+    if (document.getElementById("layer-tw-nonsmoke").checked) layerTwNonsmoke.addTo(map);
+    map.setView([23.7, 120.95], 8);
+    loadTwAreas();
+    twMsg("全台視野：點縣市按鈕或放大地圖，查看指定吸菸區與禁菸場所。");
+  } else {
+    overpassSeq++; /* 取消進行中的禁菸場所查詢結果 */
+    map.removeLayer(layerTwSmoke);
+    map.removeLayer(layerTwNonsmoke);
+    TMU_LAYERS.forEach(function (x) {
+      if (document.getElementById(x.id).checked) x.layer.addTo(map);
+    });
+    render(); fitRoute();
+  }
+  setTimeout(function () { map.invalidateSize(); }, 50);
+}
+document.getElementById("tab-tmu").addEventListener("click", function () { setMode("tmu"); });
+document.getElementById("tab-tw").addEventListener("click", function () { setMode("tw"); });
 
 /* 初始狀態：附醫大門口 → 最近吸菸區 */
 render();
