@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>北醫附醫周邊吸菸地圖｜禁菸區與鄰近指定吸菸區</title>
+<meta name="description" content="臺北醫學大學附設醫院周邊禁菸範圍與鄰近合法指定吸菸區地圖：選起點或用手機定位，找最近吸菸區並開啟步行導航，減少二手菸與菸蒂。">
+<meta property="og:title" content="北醫附醫周邊吸菸地圖">
+<meta property="og:description" content="禁菸區在哪、鄰近哪裡可以抽菸，一張地圖看懂。選起點找最近指定吸菸區，一鍵步行導航。">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#14532d">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{
+    --green:#15803d; --green-dark:#14532d; --green-bg:#dcfce7;
+    --red:#dc2626; --red-bg:#fee2e2;
+    --amber:#b45309; --amber-bg:#fef3c7;
+    --ink:#1f2937; --muted:#6b7280; --line:#e5e7eb; --card:#ffffff; --bg:#f8fafc;
+    --blue:#1d4ed8;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; padding:0;}
+  body{
+    font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,-apple-system,sans-serif;
+    background:var(--bg); color:var(--ink); font-size:17px; line-height:1.55;
+  }
+  header{
+    background:var(--green-dark); color:#fff; padding:14px 16px 12px;
+  }
+  header h1{margin:0; font-size:1.35rem; line-height:1.3;}
+  header p{margin:4px 0 0; font-size:.95rem; opacity:.92;}
+  main{max-width:880px; margin:0 auto; padding:0 0 32px;}
+  #map{height:60vh; min-height:340px; width:100%; z-index:0; background:#e8eef2;}
+  @media (max-width:640px){ #map{height:56vh;} }
+  .panel{padding:14px 16px 0;}
+  .panel h2{font-size:1.05rem; margin:10px 0 8px;}
+  .chips{display:flex; flex-wrap:wrap; gap:8px;}
+  .chip{
+    appearance:none; border:2px solid var(--line); background:#fff; color:var(--ink);
+    border-radius:999px; padding:10px 14px; font-size:1rem; font-family:inherit;
+    cursor:pointer; min-height:48px;
+  }
+  .chip[aria-pressed="true"]{border-color:var(--blue); background:#dbeafe; font-weight:700;}
+  .btn{
+    appearance:none; border:0; border-radius:12px; cursor:pointer; font-family:inherit;
+    font-size:1.05rem; font-weight:700; padding:14px 16px; min-height:52px;
+    display:inline-flex; align-items:center; justify-content:center; gap:8px;
+    text-decoration:none; width:100%;
+  }
+  .btn-locate{background:var(--blue); color:#fff; margin-top:10px;}
+  .btn-nav{background:var(--green); color:#fff;}
+  .btn:active{transform:translateY(1px);}
+  #locate-msg{margin:8px 2px 0; font-size:.95rem; color:var(--muted); min-height:1.4em;}
+  .layers{display:flex; flex-wrap:wrap; gap:8px 16px; margin-top:4px;}
+  .layers label{display:inline-flex; align-items:center; gap:6px; font-size:1rem; padding:6px 0; cursor:pointer;}
+  .layers input{width:20px; height:20px; accent-color:var(--green);}
+  .swatch{display:inline-block; width:16px; height:16px; border-radius:4px; vertical-align:-2px;}
+  .sw-red{background:rgba(220,38,38,.35); border:2px solid var(--red);}
+  .sw-amber{background:rgba(245,158,11,.25); border:2px dashed var(--amber);}
+  .sw-green{background:var(--green); border-radius:50%;}
+  .sw-route{background:var(--blue); height:5px; border-radius:3px; width:22px;}
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:16px;
+    padding:16px; margin:14px 16px 0; box-shadow:0 1px 3px rgba(0,0,0,.06);
+  }
+  .card.recommend{border:2px solid var(--green); background:#f0fdf4;}
+  .card h2,.card h3{margin:0 0 6px; font-size:1.15rem;}
+  .badge{
+    display:inline-block; font-size:.85rem; font-weight:700; border-radius:999px;
+    padding:2px 10px; vertical-align:2px; margin-left:6px;
+  }
+  .badge-green{background:var(--green-bg); color:var(--green-dark);}
+  .badge-red{background:var(--red-bg); color:#991b1b;}
+  .badge-amber{background:var(--amber-bg); color:var(--amber);}
+  .meta{color:var(--muted); font-size:.98rem; margin:2px 0;}
+  .big{font-size:1.25rem; font-weight:800; color:var(--green-dark);}
+  ol.steps{margin:8px 0 12px; padding-left:1.4em;}
+  ol.steps li{margin:4px 0;}
+  .smoke-cards{display:grid; gap:0;}
+  @media (min-width:720px){ .smoke-cards{grid-template-columns:1fr 1fr;} .smoke-cards .card{margin-right:8px;} .smoke-cards .card + .card{margin-left:8px; margin-right:16px;} }
+  .smoke-card{cursor:pointer; text-align:left; font-family:inherit; font-size:1rem; width:calc(100% - 32px);}
+  @media (min-width:720px){ .smoke-card{width:auto;} }
+  .smoke-card[aria-pressed="true"]{border:2px solid var(--green); background:#f0fdf4;}
+  .info p{margin:6px 0;}
+  .info a{color:var(--blue);}
+  .quitline{font-size:1.15rem; font-weight:800;}
+  footer{padding:18px 16px 0; color:var(--muted); font-size:.9rem;}
+  footer a{color:var(--blue);}
+  /* 地圖標記 */
+  .pin{
+    display:flex; align-items:center; gap:4px; white-space:nowrap;
+    font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
+    font-weight:800; font-size:13px; color:#fff; border-radius:999px;
+    padding:4px 9px; border:2px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.4);
+    transform:translate(-50%,-100%);
+  }
+  .pin-smoke{background:var(--green);}
+  .pin-start{background:var(--blue);}
+  .pin-me{background:#7c3aed;}
+  .leaflet-popup-content{font-size:15px; line-height:1.5; font-family:inherit;}
+</style>
+</head>
+<body>
+<header>
+  <h1>北醫附醫周邊吸菸地圖</h1>
+  <p>醫院與校園全面禁菸。想抽菸，請到鄰近的合法指定吸菸區——選起點，馬上看最近一處怎麼走。</p>
+</header>
+
+<main>
+  <div id="map" role="application" aria-label="北醫附醫周邊禁菸區與指定吸菸區地圖"></div>
+
+  <section class="panel" aria-labelledby="start-h">
+    <h2 id="start-h">1. 你現在在哪裡？</h2>
+    <div class="chips" id="start-chips" role="group" aria-label="選擇起點"></div>
+    <button class="btn btn-locate" id="locate-btn" type="button">用我的位置找最近吸菸區</button>
+    <p id="locate-msg" aria-live="polite"></p>
+
+    <h2>地圖圖層</h2>
+    <div class="layers">
+      <label><input type="checkbox" id="layer-nonsmoke" checked><span class="swatch sw-red"></span>禁菸區（示意）</label>
+      <label><input type="checkbox" id="layer-advocacy" checked><span class="swatch sw-amber"></span>人行道倡議區</label>
+      <label><input type="checkbox" id="layer-smoke" checked><span class="swatch sw-green"></span>指定吸菸區</label>
+      <label><input type="checkbox" id="layer-route" checked><span class="swatch sw-route"></span>步行路線（示意）</label>
+    </div>
+    <p class="meta">紅色＝醫院／校園禁菸示意範圍；黃色虛線＝周邊人行道倡議區（請勿在此吸菸、避免影響行人，非法定禁菸邊界）。實際範圍以現場標示與主管機關公告為準。</p>
+  </section>
+
+  <section class="card recommend" aria-labelledby="rec-h">
+    <h2 id="rec-h">2. 推薦你去這裡</h2>
+    <p style="margin:4px 0;"><span class="big" id="rec-name"></span><span class="badge badge-green">24 小時開放</span></p>
+    <p class="meta" id="rec-meta"></p>
+    <p style="margin:8px 0 0;"><strong id="rec-dist"></strong></p>
+    <ol class="steps" id="rec-steps"></ol>
+    <a class="btn btn-nav" id="nav-link" href="#" target="_blank" rel="noopener">開啟 Google 地圖步行導航</a>
+    <p class="meta" style="margin-top:8px;">地圖上的藍線為示意路線；實際步行路線請以導航為準。距離與時間為估計，依起點不同會有差異。</p>
+  </section>
+
+  <div class="smoke-cards" id="smoke-cards" aria-label="指定吸菸區列表"></div>
+
+  <section class="card info" aria-labelledby="why-h">
+    <h2 id="why-h">為什麼請到指定吸菸區？</h2>
+    <p>醫院周邊有病人、家屬與來往行人，包含吊著點滴的病人。在出入口與人行道吸菸，會讓經過的人吸到二手菸，也常留下菸蒂。走到指定吸菸區，對他人的影響最少。</p>
+    <p><strong>菸蒂請丟進垃圾桶</strong>，不要丟在地上或水溝。</p>
+    <p class="quitline">想戒菸？免費戒菸專線 0800-636-363</p>
+  </section>
+
+  <footer>
+    <p>本網站為臺北醫學大學「跨域共創與社會實踐」第二組計畫成果，目的是標示禁菸範圍、引導吸菸者到合法指定吸菸區，減少二手菸與菸蒂。</p>
+    <p>資料來源：
+      <a href="https://data.taipei/dataset/detail?id=8b2fcdeb-d14b-46c4-92d8-66ad07b96a91" target="_blank" rel="noopener">臺北市資料大平臺「臺北市指定吸菸區」</a>；
+      <a href="https://sites.google.com/view/socialpractice/group2" target="_blank" rel="noopener">計畫頁</a>；
+      地圖資料 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 貢獻者。
+    </p>
+    <p>免責說明：禁菸範圍與路線為示意，吸菸區位置與開放狀態可能異動，請以現場標示與主管機關公告為準。吸菸有害健康，未滿 20 歲不得吸菸。</p>
+  </footer>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+"use strict";
+
+/* ===== 資料（更新點位時改這裡，見 README） ===== */
+var SMOKING_AREAS = [
+  {
+    id: "wuxing220",
+    name: "吸菸區 1：吳興街220巷平面停車場",
+    short: "吸菸區 1",
+    lat: 25.02703, lng: 121.56051,
+    address: "臺北市信義區吳興街220巷59弄",
+    spot: "身障格位 5 號左側黃網線區",
+    type: "戶外開放式吸菸區",
+    hours: "24 小時開放",
+    walkNote: "距附醫步行約 5–7 分鐘（依起點不同）"
+  },
+  {
+    id: "xinyi150",
+    name: "吸菸區 2：信義路5段150巷臨時平面停車場",
+    short: "吸菸區 2",
+    lat: 25.02731, lng: 121.57074,
+    address: "臺北市信義區信義路5段150巷與150巷342弄交叉口",
+    spot: "充電車格位 2 號對面空地",
+    type: "戶外開放式吸菸區",
+    hours: "24 小時開放",
+    walkNote: "距附醫約 1,000 公尺，步行約 14 分鐘"
+  }
+];
+
+/* 起點座標為指示牌預計位置的近似值（示意） */
+var STARTS = [
+  { id: "gate",   name: "附醫大門口",                 lat: 25.02655, lng: 121.56310 },
+  { id: "third",  name: "第三醫療大樓停車場出入口",   lat: 25.02740, lng: 121.56480 },
+  { id: "cancer", name: "第一醫療大樓至癌症中心一側", lat: 25.02580, lng: 121.56490 }
+];
+
+/* 每個起點到每個吸菸區的示意步行路線（沿街道走向近似的折線）與估計距離/時間/步驟 */
+var ROUTES = {
+  gate: {
+    wuxing220: {
+      dist: "約 450 公尺", time: "步行約 6 分鐘",
+      path: [[25.02655,121.56310],[25.02695,121.56285],[25.02702,121.56160],[25.02703,121.56051]],
+      steps: ["從附醫大門口往北，走到吳興街220巷口", "沿吳興街220巷往西走，經過北醫校園北側", "轉入 220巷59弄，停車場內身障格位 5 號左側黃網線區即是吸菸區"]
+    },
+    xinyi150: {
+      dist: "約 1,000 公尺", time: "步行約 14 分鐘",
+      path: [[25.02655,121.56310],[25.02680,121.56490],[25.02725,121.56620],[25.02730,121.56840],[25.02731,121.57074]],
+      steps: ["從附醫大門口往東，沿醫院北側道路走", "往東接信義路5段150巷342弄方向", "到 150巷與 342弄交叉口的臨時平面停車場，充電車格位 2 號對面空地即是吸菸區"]
+    }
+  },
+  third: {
+    wuxing220: {
+      dist: "約 600 公尺", time: "步行約 8 分鐘",
+      path: [[25.02740,121.56480],[25.02710,121.56360],[25.02702,121.56160],[25.02703,121.56051]],
+      steps: ["從第三醫療大樓停車場出入口往西，沿醫院北側走", "接吳興街220巷往西，經過北醫校園北側", "轉入 220巷59弄，停車場內身障格位 5 號左側黃網線區即是吸菸區"]
+    },
+    xinyi150: {
+      dist: "約 850 公尺", time: "步行約 12 分鐘",
+      path: [[25.02740,121.56480],[25.02730,121.56620],[25.02730,121.56840],[25.02731,121.57074]],
+      steps: ["從第三醫療大樓停車場出入口往東走", "往東接信義路5段150巷342弄方向", "到 150巷與 342弄交叉口的臨時平面停車場，充電車格位 2 號對面空地即是吸菸區"]
+    }
+  },
+  cancer: {
+    wuxing220: {
+      dist: "約 620 公尺", time: "步行約 9 分鐘",
+      path: [[25.02580,121.56490],[25.02620,121.56340],[25.02695,121.56285],[25.02702,121.56160],[25.02703,121.56051]],
+      steps: ["從第一醫療大樓至癌症中心一側往北，繞到附醫大門口方向", "走到吳興街220巷口，沿 220巷往西", "轉入 220巷59弄，停車場內身障格位 5 號左側黃網線區即是吸菸區"]
+    },
+    xinyi150: {
+      dist: "約 900 公尺", time: "步行約 12 分鐘",
+      path: [[25.02580,121.56490],[25.02660,121.56530],[25.02725,121.56620],[25.02730,121.56840],[25.02731,121.57074]],
+      steps: ["從第一醫療大樓至癌症中心一側往北、往東走", "接信義路5段150巷342弄方向往東", "到 150巷與 342弄交叉口的臨時平面停車場，充電車格位 2 號對面空地即是吸菸區"]
+    }
+  }
+};
+
+/* 禁菸示意範圍（近似多邊形，非法定邊界） */
+var NONSMOKE_ZONES = [
+  { name: "北醫附醫院區（禁菸示意範圍）",
+    path: [[25.02730,121.56290],[25.02730,121.56460],[25.02590,121.56460],[25.02590,121.56290]] },
+  { name: "北醫校園（禁菸示意範圍）",
+    path: [[25.02700,121.56090],[25.02700,121.56280],[25.02550,121.56280],[25.02550,121.56090]] }
+];
+/* 人行道倡議區（計畫倡議，非法定禁菸邊界） */
+var ADVOCACY_ZONE = [[25.02760,121.56260],[25.02760,121.56500],[25.02560,121.56500],[25.02560,121.56260]];
+
+/* ===== 地圖 ===== */
+var map = L.map("map", { scrollWheelZoom: true }).setView([25.02670, 121.56420], 16);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 貢獻者'
+}).addTo(map);
+
+var layerNonsmoke = L.layerGroup().addTo(map);
+var layerAdvocacy = L.layerGroup().addTo(map);
+var layerSmoke = L.layerGroup().addTo(map);
+var layerRoute = L.layerGroup().addTo(map);
+
+NONSMOKE_ZONES.forEach(function (z) {
+  L.polygon(z.path, { color: "#dc2626", weight: 2, fillColor: "#dc2626", fillOpacity: 0.22 })
+    .bindPopup("<strong>" + z.name + "</strong><br>醫院與校園全面禁菸。範圍為示意，實際以現場標示為準。")
+    .addTo(layerNonsmoke);
+});
+L.polygon(ADVOCACY_ZONE, { color: "#b45309", weight: 2, dashArray: "8 6", fillColor: "#f59e0b", fillOpacity: 0.10 })
+  .bindPopup("<strong>醫院周邊人行道倡議區</strong><br>請勿在此吸菸，避免影響病人、家屬與行人。此為計畫倡議範圍，非法定禁菸邊界。")
+  .addTo(layerAdvocacy);
+
+function pinIcon(cls, text) {
+  return L.divIcon({
+    className: "",
+    html: '<div class="pin ' + cls + '">' + text + "</div>",
+    iconSize: null, iconAnchor: [0, 0]
+  });
+}
+
+var smokeMarkers = {};
+SMOKING_AREAS.forEach(function (a) {
+  var m = L.marker([a.lat, a.lng], { icon: pinIcon("pin-smoke", "✓ " + a.short) })
+    .bindPopup(
+      "<strong>" + a.name + "</strong><br>" +
+      a.address + "<br>" + a.spot + "<br>" +
+      a.type + "・" + a.hours + "<br>" + a.walkNote
+    )
+    .addTo(layerSmoke);
+  m.on("click", function () { selectDestination(a.id, false); });
+  smokeMarkers[a.id] = m;
+  L.circle([a.lat, a.lng], { radius: 35, color: "#15803d", weight: 2, fillColor: "#22c55e", fillOpacity: 0.30 })
+    .addTo(layerSmoke);
+});
+
+/* ===== 狀態與互動 ===== */
+var state = {
+  origin: { lat: STARTS[0].lat, lng: STARTS[0].lng, label: STARTS[0].name, startId: STARTS[0].id },
+  destId: "wuxing220"
+};
+var originMarker = null;
+var routeLine = null;
+
+function haversine(lat1, lng1, lat2, lng2) {
+  var R = 6371000, toRad = Math.PI / 180;
+  var dLat = (lat2 - lat1) * toRad, dLng = (lng2 - lng1) * toRad;
+  var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) *
+          Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+function nearestArea(lat, lng) {
+  var best = null, bestD = Infinity;
+  SMOKING_AREAS.forEach(function (a) {
+    var d = haversine(lat, lng, a.lat, a.lng);
+    if (d < bestD) { bestD = d; best = a; }
+  });
+  return { area: best, meters: bestD };
+}
+function areaById(id) {
+  for (var i = 0; i < SMOKING_AREAS.length; i++) {
+    if (SMOKING_AREAS[i].id === id) return SMOKING_AREAS[i];
+  }
+  return SMOKING_AREAS[0];
+}
+function navUrl(origin, dest) {
+  return "https://www.google.com/maps/dir/?api=1" +
+    "&origin=" + origin.lat + "," + origin.lng +
+    "&destination=" + dest.lat + "," + dest.lng +
+    "&travelmode=walking";
+}
+
+function render() {
+  var dest = areaById(state.destId);
+  var route = state.origin.startId ? ROUTES[state.origin.startId][dest.id] : null;
+
+  /* 起點標記 */
+  if (originMarker) { layerRoute.removeLayer(originMarker); }
+  var isMe = !state.origin.startId;
+  originMarker = L.marker([state.origin.lat, state.origin.lng], {
+    icon: pinIcon(isMe ? "pin-me" : "pin-start", isMe ? "● 我的位置" : "● 起點")
+  }).bindPopup("<strong>" + state.origin.label + "</strong>" + (isMe ? "" : "<br>位置為示意"))
+    .addTo(layerRoute);
+
+  /* 路線 */
+  if (routeLine) { layerRoute.removeLayer(routeLine); }
+  var path = route ? route.path
+    : [[state.origin.lat, state.origin.lng], [dest.lat, dest.lng]];
+  routeLine = L.polyline(path, { color: "#1d4ed8", weight: 5, opacity: 0.85, dashArray: route ? null : "2 8" })
+    .addTo(layerRoute);
+
+  /* 推薦卡片 */
+  document.getElementById("rec-name").textContent = dest.name;
+  document.getElementById("rec-meta").textContent =
+    dest.address + "・" + dest.spot + "・" + dest.type;
+  var distEl = document.getElementById("rec-dist");
+  var stepsEl = document.getElementById("rec-steps");
+  stepsEl.innerHTML = "";
+  if (route) {
+    distEl.textContent = "從「" + state.origin.label + "」出發：" + route.dist + "，" + route.time;
+    route.steps.forEach(function (s) {
+      var li = document.createElement("li");
+      li.textContent = s;
+      stepsEl.appendChild(li);
+    });
+  } else {
+    var straight = haversine(state.origin.lat, state.origin.lng, dest.lat, dest.lng);
+    var walkMin = Math.max(1, Math.round(straight * 1.3 / 75));
+    distEl.textContent = "從你的位置出發：直線約 " + Math.round(straight) +
+      " 公尺，步行約 " + walkMin + " 分鐘（估計）";
+    var li = document.createElement("li");
+    li.textContent = "點下方按鈕，用 Google 地圖步行導航前往" + dest.short + "（" + dest.spot + "）。";
+    stepsEl.appendChild(li);
+  }
+  document.getElementById("nav-link").href = navUrl(state.origin, dest);
+
+  /* 起點 chips 與吸菸區卡片的選取狀態 */
+  document.querySelectorAll("#start-chips .chip").forEach(function (chip) {
+    chip.setAttribute("aria-pressed", chip.dataset.startId === state.origin.startId ? "true" : "false");
+  });
+  document.querySelectorAll(".smoke-card").forEach(function (card) {
+    card.setAttribute("aria-pressed", card.dataset.areaId === state.destId ? "true" : "false");
+  });
+}
+
+function fitRoute() {
+  if (routeLine) {
+    map.fitBounds(routeLine.getBounds().pad(0.18));
+  }
+}
+function selectStart(startId) {
+  var s = null;
+  STARTS.forEach(function (x) { if (x.id === startId) s = x; });
+  if (!s) return;
+  state.origin = { lat: s.lat, lng: s.lng, label: s.name, startId: s.id };
+  state.destId = nearestArea(s.lat, s.lng).area.id;
+  document.getElementById("locate-msg").textContent = "";
+  render(); fitRoute();
+}
+function selectDestination(areaId, fit) {
+  state.destId = areaId;
+  render();
+  if (fit) fitRoute();
+}
+
+/* 起點 chips */
+var chipsBox = document.getElementById("start-chips");
+STARTS.forEach(function (s) {
+  var b = document.createElement("button");
+  b.type = "button";
+  b.className = "chip";
+  b.textContent = s.name;
+  b.dataset.startId = s.id;
+  b.setAttribute("aria-pressed", "false");
+  b.addEventListener("click", function () { selectStart(s.id); });
+  chipsBox.appendChild(b);
+});
+
+/* 吸菸區卡片 */
+var cardsBox = document.getElementById("smoke-cards");
+SMOKING_AREAS.forEach(function (a) {
+  var b = document.createElement("button");
+  b.type = "button";
+  b.className = "card smoke-card";
+  b.dataset.areaId = a.id;
+  b.setAttribute("aria-pressed", "false");
+  b.innerHTML =
+    "<h3>" + a.name + '<span class="badge badge-green">' + a.hours + "</span></h3>" +
+    '<p class="meta">' + a.address + "</p>" +
+    '<p class="meta">位置：' + a.spot + "・" + a.type + "</p>" +
+    '<p class="meta">' + a.walkNote + "</p>" +
+    '<p class="meta"><strong>點這張卡片，把它設為目的地</strong></p>';
+  b.addEventListener("click", function () { selectDestination(a.id, true); });
+  cardsBox.appendChild(b);
+});
+
+/* 定位 */
+document.getElementById("locate-btn").addEventListener("click", function () {
+  var msg = document.getElementById("locate-msg");
+  if (!("geolocation" in navigator)) {
+    msg.textContent = "這個瀏覽器不支援定位，請改選上面的起點。";
+    return;
+  }
+  msg.textContent = "定位中…";
+  navigator.geolocation.getCurrentPosition(
+    function (pos) {
+      var lat = pos.coords.latitude, lng = pos.coords.longitude;
+      var near = nearestArea(lat, lng);
+      state.origin = { lat: lat, lng: lng, label: "我的位置", startId: null };
+      state.destId = near.area.id;
+      msg.textContent = "已定位。最近的是「" + near.area.name + "」，直線約 " +
+        Math.round(near.meters) + " 公尺。";
+      render(); fitRoute();
+    },
+    function () {
+      msg.textContent = "無法取得你的位置（可能未允許定位）。沒關係，請改選上面的起點，一樣能看最近的吸菸區。";
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+  );
+});
+
+/* 圖層開關 */
+function bindLayer(id, layer) {
+  document.getElementById(id).addEventListener("change", function (e) {
+    if (e.target.checked) { layer.addTo(map); } else { map.removeLayer(layer); }
+  });
+}
+bindLayer("layer-nonsmoke", layerNonsmoke);
+bindLayer("layer-advocacy", layerAdvocacy);
+bindLayer("layer-smoke", layerSmoke);
+bindLayer("layer-route", layerRoute);
+
+/* 初始狀態：附醫大門口 → 最近吸菸區 */
+render();
+fitRoute();
+</script>
+</body>
+</html>
